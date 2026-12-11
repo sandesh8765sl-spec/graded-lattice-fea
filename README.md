@@ -6,20 +6,24 @@ This study asks how grading strut thickness through the height of a 2D honeycomb
 
 ## Model Setup
 
-- **Geometry:** 2D regular hexagonal honeycomb, 10 mm struts, overall 51.96 mm (W) × 50.0 mm (H), out-of-plane depth 5.0 mm (rectangular beam section, t × 5.0 mm)
-- **Elements:** 140 `B21` Timoshenko (shear-deformable) 2D beam elements, 4 per strut
+All values below are taken directly from `models/Job_Uniform.inp` and `postprocess.py`.
+
+- **Geometry:** 3-row symmetric 2D hexagonal honeycomb (3 cells bottom, 2 nested middle, 3 top); 35 struts of length 10 mm, total beam length 350 mm; overall dimensions W × H = 51.96 × 50.0 mm; rectangular beam section t × b with out-of-plane depth b = 5.0 mm
+- **Elements:** 140 `B21` Timoshenko (shear-deformable) 2D beam elements, 4 per strut (element length 2.5 mm), 133 beam nodes plus 1 Reference Point node
 - **Analysis:** `*Static`, `Nlgeom = ON`, initial increment 0.01, max increment 0.02
-- **Material (`ToughPolymer`):** elastoplastic, `E = 2500 MPa`, `nu = 0.35`, von Mises yield `45 MPa` hardening linearly to `55 MPa` at 0.10 plastic strain
-- **Loading:** top struts kinematically coupled (U2 only) to a Reference Point driven to `U2 = -7.5 mm` (15% strain), with U1 and UR3 of the RP fixed; top nodes free to slide laterally (frictionless platen)
-- **Support:** bottom nodes restrained in U2 only, one node pinned in U1 (frictionless base)
+- **Material (`ToughPolymer`):** elastic `E = 2500 MPa`, `nu = 0.35`; von Mises plasticity, `45 MPa` at 0.0 plastic strain hardening to `55 MPa` at 0.10 plastic strain
+- **Loading & BCs:**
+  - Bottom 3 peaks constrained in `U2 = 0`, with `U1 = 0` on the bottom-left peak only to prevent rigid-body motion (frictionless base)
+  - Top 3 peaks kinematically coupled in U2 to Reference Point RP-1, driven to `U2 = -7.5 mm` (15% strain); U1 and UR3 of RP-1 fixed, top peaks free to slide laterally (frictionless platen)
 - **Thickness cases:**
   - Uniform: 35 struts at 1.0 mm
   - Graded: 10 struts at 0.7 mm (bottom row), 15 at 1.0 mm (middle), 10 at 1.3 mm (top row)
-- **Equal-mass check:** `10×0.7 + 15×1.0 + 10×1.3 = 35 = 35×1.0` (strut-thickness sum; total strut length 350 mm in both models)
+- **Equal-mass check:** `10(0.7) + 15(1.0) + 10(1.3) = 35 = 35(1.0) mm` (total length 350 mm in both models, average thickness 1.000 mm)
+- **Effective area:** `A_eff = W × b = 51.96 × 5.0 = 259.8 mm²`
 
 ## Results
 
-Effective stress `σ_eff = |RF2| / (51.96 × 5.0)`, effective strain `ε_eff = |U2| / 50.0`. `E_eff` is the initial secant modulus (first increment), and `W_v` is the area under the σ–ε curve up to 15% strain (`np.trapezoid`).
+Effective stress `σ_eff = |RF2| / A_eff = |RF2| / 259.8 mm²`, effective strain `ε_eff = |U2| / H = |U2| / 50.0`. `E_eff` is the initial secant modulus (first increment), and `W_v` is the area under the σ–ε curve up to 15% strain (`np.trapezoid`).
 
 | Lattice | E_eff (MPa) | Peak σ (MPa) | σ @ 10% (MPa) | W_v (MJ/m³) | Max PEEQ |
 |---|---:|---:|---:|---:|---:|
