@@ -1,0 +1,67 @@
+# Nonlinear Elastoplastic Compression of Equal-Mass Uniform vs. Graded 2D Honeycomb Lattices (Abaqus + Python)
+
+## Overview
+
+This study asks how grading strut thickness through the height of a 2D honeycomb, at constant mass, changes its stiffness, where plastic strain concentrates, and how much energy it absorbs under 15% uniaxial compression. A uniform lattice (all struts 1.0 mm) is compared with a graded lattice (0.7 / 1.0 / 1.3 mm, bottom to top) in geometrically nonlinear elastoplastic Abaqus/Standard analyses, and the results are post-processed in Python.
+
+## Model Setup
+
+- **Geometry:** 2D regular hexagonal honeycomb, 10 mm struts, overall 51.96 mm (W) × 50.0 mm (H), out-of-plane depth 5.0 mm (rectangular beam section, t × 5.0 mm)
+- **Elements:** 140 `B21` Timoshenko (shear-deformable) 2D beam elements, 4 per strut
+- **Analysis:** `*Static`, `Nlgeom = ON`, initial increment 0.01, max increment 0.02
+- **Material (`ToughPolymer`):** elastoplastic, `E = 2500 MPa`, `nu = 0.35`, von Mises yield `45 MPa` hardening linearly to `55 MPa` at 0.10 plastic strain
+- **Loading:** top struts kinematically coupled (U2 only) to a Reference Point driven to `U2 = -7.5 mm` (15% strain), with U1 and UR3 of the RP fixed; top nodes free to slide laterally (frictionless platen)
+- **Support:** bottom nodes restrained in U2 only, one node pinned in U1 (frictionless base)
+- **Thickness cases:**
+  - Uniform: 35 struts at 1.0 mm
+  - Graded: 10 struts at 0.7 mm (bottom row), 15 at 1.0 mm (middle), 10 at 1.3 mm (top row)
+- **Equal-mass check:** `10×0.7 + 15×1.0 + 10×1.3 = 35 = 35×1.0` (strut-thickness sum; total strut length 350 mm in both models)
+
+## Results
+
+Effective stress `σ_eff = |RF2| / (51.96 × 5.0)`, effective strain `ε_eff = |U2| / 50.0`. `E_eff` is the initial secant modulus (first increment), and `W_v` is the area under the σ–ε curve up to 15% strain (`np.trapezoid`).
+
+| Lattice | E_eff (MPa) | Peak σ (MPa) | σ @ 10% (MPa) | W_v (MJ/m³) | Max PEEQ |
+|---|---:|---:|---:|---:|---:|
+| Uniform (1.0 mm) | 46.45 | 1.98 | 1.96 | 0.244 | 0.36 |
+| Graded (0.7 / 1.0 / 1.3 mm) | 44.22 | 1.44 | 1.41 | 0.187 | 4.01 |
+| **Change** | **−4.8%** | **−27.1%** | **−27.8%** | **−23.4%** | **≈11×** |
+
+![Effective stress-strain comparison](figures/stress_strain_comparison.png)
+
+| Uniform: PEEQ at 15% strain | Graded: PEEQ at 15% strain |
+|:---:|:---:|
+| ![PEEQ uniform](figures/peeq_uniform.png) | ![PEEQ graded](figures/peeq_graded.png) |
+
+## Key Mechanics Takeaway
+
+- **Stiffness barely changes (−4.8%):** before yield every row deforms elastically and shares the load. Strut bending stiffness scales with `I ∝ t³`, so the stiffer 1.3 mm top row (1.3³ ≈ 2.2×) partly offsets the softer 0.7 mm bottom row (0.7³ ≈ 0.34×), and the initial modulus changes little.
+- **Plateau stress (−27.8%) and energy absorption (−23.4%) fall sharply:** once yielding starts, the weakest row governs. The fully plastic moment scales with `M_p ∝ t²`, so a 0.7 mm strut forms plastic hinges at about half the moment of a 1.0 mm strut (0.7² ≈ 0.49). The bottom row yields first and caps the plateau stress of the whole lattice.
+- **Plastic strain localizes:** all the deformation concentrates in the thin bottom row (peak PEEQ 4.01 vs. 0.36 in the uniform lattice), while the 1.3 mm top row stays essentially elastic and undeformed, acting as a protected zone. The uniform lattice instead spreads plastic hinges over every row, using more material to dissipate energy.
+
+## Repository Structure
+
+```
+graded-lattice-fea/
+├── README.md
+├── postprocess.py          # computes metrics and plots the σ–ε comparison
+├── models/
+│   ├── Job_Uniform.inp     # Abaqus input, uniform lattice
+│   └── Job_Graded.inp      # Abaqus input, graded lattice
+├── data/
+│   ├── uniform_data.txt    # RF2, U2 history of the top Reference Point
+│   └── graded_data.txt
+└── figures/
+    ├── stress_strain_comparison.png
+    ├── peeq_uniform.png
+    └── peeq_graded.png
+```
+
+## Reproduce
+
+```bash
+pip install "numpy>=2.0" matplotlib
+python postprocess.py
+```
+
+The models can be rerun with `abaqus job=Job_Uniform` and `abaqus job=Job_Graded` (Abaqus/Standard 2026 Learning Edition was used).

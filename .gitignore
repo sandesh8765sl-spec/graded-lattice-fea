@@ -1,0 +1,18 @@
+# Abaqus outputs and scratch files
+*.odb
+*.lck
+*.res
+*.mdl
+*.stt
+*.prt
+*.sim
+*.sta
+*.msg
+*.dat
+*.com
+*.ipm
+*.log
+*.rec
+*.jnl
+*.cae
+__pycache__/
