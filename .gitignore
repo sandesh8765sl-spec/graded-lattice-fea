@@ -16,3 +16,7 @@
 *.jnl
 *.cae
 __pycache__/
+
+# Local-only folders (full Abaqus model + working screenshots)
+abaqus_files/
+screenshots/
