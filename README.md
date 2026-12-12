@@ -43,22 +43,55 @@ Effective stress `σ_eff = |RF2| / A_eff = |RF2| / 259.8 mm²`, effective strain
 - **Plateau stress (−27.8%) and energy absorption (−23.4%) fall sharply:** once yielding starts, the weakest row governs. The fully plastic moment scales with `M_p ∝ t²`, so a 0.7 mm strut forms plastic hinges at about half the moment of a 1.0 mm strut (0.7² ≈ 0.49). The bottom row yields first and caps the plateau stress of the whole lattice.
 - **Plastic strain localizes:** all the deformation concentrates in the thin bottom row (peak PEEQ 4.01 vs. 0.36 in the uniform lattice), while the 1.3 mm top row stays essentially elastic and undeformed, acting as a protected zone. The uniform lattice instead spreads plastic hinges over every row, using more material to dissipate energy.
 
+## Reversed-Gradient Verification (1.3 / 1.0 / 0.7 mm)
+
+The graded lattice was rerun with the thickness gradient flipped (`models/Job_Graded_Rev.inp`): 1.3 mm struts in the bottom row, 0.7 mm in the top row, same mass and same boundary conditions.
+
+- **Same global response:** the global response is reproduced to within 0.01%. E_eff = 44.22 MPa (identical), Peak = 1.44 MPa (+0.001%), σ@10% = 1.41 MPa (+0.002%), W_v = 0.187 MJ/m³ (−0.010%). The two curves overlap in `figures/stress_strain_comparison.png`.
+- **Collapse follows the thin row:** localized collapse moves from the bottom row to the top row (`figures/graded_rev_deformed.png`, von Mises contour at 15% strain).
+
+The global response depends only on the stacking of the rows, not on which end is loaded, and the collapse always follows the 0.7 mm row. This confirms that the top and bottom boundary conditions introduce no artifacts and that localization is controlled by strut thickness.
+
+<img src="figures/graded_rev_deformed.png" alt="Reversed graded lattice, collapsed top row" width="480">
+
+## Mesh Convergence Study (n = 2, 4, 8, 16 B21 elements/strut, Uniform)
+
+![Mesh convergence](figures/mesh_convergence.png)
+
+| n (elements/strut) | Elements | Nodes | E_eff (MPa) | σ@10% (MPa) | W_v (MJ/m³) |
+|---|---:|---:|---:|---:|---:|
+| 2 | 70 | 63 | 47.17 | 2.45 (+43.5%) | 0.299 |
+| 4 | 140 | 133 | 46.45 | 1.96 (+14.4%) | 0.244 |
+| 8 | 280 | 273 | 46.27 | 1.80 (+5.2%) | 0.226 |
+| 16 | 560 | 553 | 46.23 | 1.71 (Ref) | 0.219 |
+
+- **Elastic modulus converges early:** E_eff is within +0.48% of the n = 16 value already at n = 4.
+- **Plastic collapse converges slowly:** the plastic-hinge collapse stress is still +14.4% high at n = 4 and +5.2% at n = 8. Linear `B21` elements have constant curvature within each element, so a plastic hinge needs several elements per strut before it is resolved.
+- **Why the three-way comparison uses n = 4:** refining the *graded* model to n = 8 and n = 16 makes the static solution diverge in the 0.7 mm row. The material has no hardening beyond 0.10 plastic strain, so the row snaps through. The n = 16 run stops at about 9.6% strain and the n = 8 run at about 13.5%. The uniform / graded / reversed comparison is therefore made at n = 4, where all three runs reach 15% with no artificial stabilization. Tracking the post-collapse response on finer meshes would need Abaqus/Explicit dynamics or post-yield hardening. The equal-mass comparison is therefore relative, at a fixed mesh: absolute plateau stresses at n = 4 are higher than their converged values (by 14% for the uniform lattice).
+
 ## Repository Structure
 
 ```
 graded-lattice-fea/
 ├── README.md
-├── postprocess.py          # computes metrics and plots the σ–ε comparison
+├── postprocess.py              # metrics, equal-mass comparison, mesh convergence plots
 ├── models/
-│   ├── Job_Uniform.inp     # Abaqus input, uniform lattice
-│   └── Job_Graded.inp      # Abaqus input, graded lattice
-├── data/
-│   ├── uniform_data.txt    # RF2, U2 history of the top Reference Point
-│   └── graded_data.txt
+│   ├── Job_Uniform.inp         # uniform lattice (n = 4)
+│   ├── Job_Graded.inp          # graded 0.7 / 1.0 / 1.3 mm
+│   └── Job_Graded_Rev.inp      # reversed 1.3 / 1.0 / 0.7 mm
+├── data/                       # RF2, U2 history of the top Reference Point
+│   ├── uniform_data.txt
+│   ├── graded_data.txt
+│   ├── graded_rev_data.txt
+│   ├── mesh_n2.txt
+│   ├── mesh_n8.txt
+│   └── mesh_n16.txt
 └── figures/
     ├── stress_strain_comparison.png
+    ├── mesh_convergence.png
     ├── peeq_uniform.png
-    └── peeq_graded.png
+    ├── peeq_graded.png
+    └── graded_rev_deformed.png
 ```
 
 ## Reproduce
