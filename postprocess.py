@@ -2,15 +2,15 @@
 Post-process Abaqus reaction-force / displacement histories for the
 equal-mass uniform vs. graded 2D honeycomb lattice compression study.
 
-Inputs  (Abaqus XY reports: time, RF2 and U2 of the top Reference Point)
-    data/uniform_data.txt      uniform 1.0 mm, n = 4 B21 elements/strut
-    data/graded_data.txt       graded 0.7 / 1.0 / 1.3 mm (bottom to top)
-    data/graded_rev_data.txt   reversed 1.3 / 1.0 / 0.7 mm (bottom to top)
-    data/mesh_n{2,8,16}.txt    uniform lattice with n = 2, 8, 16 elements/strut
+Inputs  (Abaqus reports: time, RF2 and U2 of the top Reference Point)
+    n = number of B21 elements per strut
+    data/mesh_n{2,8,16}.txt, uniform_data.txt (n = 4)      uniform 1.0 mm
+    data/graded_n{8,16}.txt, graded_data.txt (n = 4)       0.7 / 1.0 / 1.3 mm, bottom to top
+    data/graded_rev_n16.txt, graded_rev_data.txt (n = 4)   1.3 / 1.0 / 0.7 mm, bottom to top
 
 Outputs
-    figures/stress_strain_comparison.png   three equal-mass curves
-    figures/mesh_convergence.png           mesh convergence study (uniform)
+    figures/stress_strain_comparison.png   three equal-mass curves (n = 16)
+    figures/mesh_convergence.png           mesh convergence study
     metrics tables on stdout
 
 Effective (homogenised) measures:
@@ -32,15 +32,17 @@ DEPTH = 5.0     # mm
 HEIGHT = 50.0   # mm
 AREA = WIDTH * DEPTH  # mm^2 (259.8)
 
+# Equal-mass comparison, all at n = 16
 CASES = {
-    "Uniform (1.0 mm)": "uniform_data.txt",
-    "Graded (0.7 / 1.0 / 1.3 mm)": "graded_data.txt",
-    "Graded reversed (1.3 / 1.0 / 0.7 mm)": "graded_rev_data.txt",
+    "Uniform (1.0 mm)": "mesh_n16.txt",
+    "Graded (0.7 / 1.0 / 1.3 mm)": "graded_n16.txt",
+    "Graded reversed (1.3 / 1.0 / 0.7 mm)": "graded_rev_n16.txt",
 }
 
-MESH = {2: "mesh_n2.txt", 4: "uniform_data.txt", 8: "mesh_n8.txt", 16: "mesh_n16.txt"}
+MESH_UNIFORM = {2: "mesh_n2.txt", 4: "uniform_data.txt", 8: "mesh_n8.txt", 16: "mesh_n16.txt"}
+MESH_GRADED = {4: "graded_data.txt", 8: "graded_n8.txt", 16: "graded_n16.txt"}
 
-METRIC_NAMES = ["E_eff", "Peak", "Stress@10%", "W_v"]
+METRIC_NAMES = ["E_eff", "s@10%", "s@15%", "W(10%)", "W(15%)"]
 
 
 def read_abaqus_report(path):
@@ -64,22 +66,30 @@ def load_curve(filename):
     return np.abs(u2) / HEIGHT, np.abs(rf2) / AREA
 
 
-def metrics(strain, stress, eps_ref=0.10, eps_max=0.15):
-    """Initial modulus, peak stress, stress at eps_ref, and energy absorbed up to eps_max."""
-    i0 = np.argmax(strain > 0)                      # first non-zero increment
-    e_eff = stress[i0] / strain[i0]                 # MPa (initial secant)
-    peak = stress.max()                             # MPa
-    s_ref = np.interp(eps_ref, strain, stress)      # MPa
-    mask = strain <= eps_max + 1e-12
-    w_v = np.trapezoid(stress[mask], strain[mask])  # MPa = MJ/m^3
-    return np.array([e_eff, peak, s_ref, w_v])
+def energy(strain, stress, eps_max):
+    """Area under the stress-strain curve from 0 to eps_max [MPa = MJ/m^3]."""
+    inside = strain < eps_max
+    x = np.append(strain[inside], eps_max)
+    y = np.append(stress[inside], np.interp(eps_max, strain, stress))
+    return np.trapezoid(y, x)
+
+
+def metrics(strain, stress):
+    """E_eff (first increment), stress at 10% and 15% strain, energy to 10% and 15% strain."""
+    e_eff = stress[1] / strain[1]   # row 0 is the unloaded state
+    return np.array([e_eff,
+                     np.interp(0.10, strain, stress), np.interp(0.15, strain, stress),
+                     energy(strain, stress, 0.10), energy(strain, stress, 0.15)])
 
 
 def print_table(rows):
-    print(f"{'Case':38s} {'E_eff [MPa]':>12s} {'Peak [MPa]':>11s} "
-          f"{'s@10% [MPa]':>12s} {'W_v [MJ/m^3]':>13s}")
+    print(f"{'Case':38s}" + "".join(f"{name:>9s}" for name in METRIC_NAMES))
     for label, m in rows.items():
-        print(f"{label:38s} {m[0]:12.2f} {m[1]:11.2f} {m[2]:12.2f} {m[3]:13.3f}")
+        print(f"{label:38s}{m[0]:9.2f}" + "".join(f"{v:9.4f}" for v in m[1:]))
+
+
+def print_change(label, new, ref, digits=1):
+    print(f"{label:38s}" + "".join(f"{100 * (v / r - 1):+8.{digits}f}%" for v, r in zip(new, ref)))
 
 
 def equal_mass_comparison():
@@ -95,16 +105,11 @@ def equal_mass_comparison():
         results[label] = metrics(strain, stress)
         ax.plot(strain * 100, stress, label=label, **style)
 
+    print("Equal-mass comparison, n = 16 (E and s in MPa, W in MJ/m^3)")
     print_table(results)
     uniform, graded, reversed_ = results.values()
-
-    print("\nGraded vs. uniform:")
-    for name, a, b in zip(METRIC_NAMES, uniform, graded):
-        print(f"  {name:11s} {100 * (b - a) / a:+.1f} %")
-
-    print("\nReversed vs. graded (verification):")
-    for name, a, b in zip(METRIC_NAMES, graded, reversed_):
-        print(f"  {name:11s} {100 * (b - a) / a:+.4f} %")
+    print_change("Graded vs. uniform", graded, uniform)
+    print_change("Reversed vs. graded", reversed_, graded, digits=3)
 
     ax.set_xlabel("Effective strain, $\\varepsilon_{eff}$ (%)")
     ax.set_ylabel("Effective stress, $\\sigma_{eff}$ (MPa)")
@@ -119,31 +124,27 @@ def equal_mass_comparison():
 
 
 def mesh_convergence():
-    """Two-panel mesh study: curves for each n, and metrics normalised by n = 16."""
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11, 4.2), dpi=200)
-    colors = plt.cm.viridis(np.linspace(0.0, 0.85, len(MESH)))
+    """Two-panel mesh study: uniform-lattice curves, and metrics normalised by n = 16."""
+    for name, files in [("uniform", MESH_UNIFORM), ("graded", MESH_GRADED)]:
+        results = {n: metrics(*load_curve(f)) for n, f in files.items()}
+        print(f"\nMesh convergence, {name} lattice")
+        print_table({f"n = {n}": m for n, m in results.items()})
+        for n in list(results)[:-1]:
+            print_change(f"n = {n} vs. n = 16", results[n], results[16])
+        if name == "uniform":
+            uniform = results
 
-    results = {}
-    for (n, filename), color in zip(MESH.items(), colors):
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11, 4.2), dpi=200)
+    colors = plt.cm.viridis(np.linspace(0.0, 0.85, len(MESH_UNIFORM)))
+    for (n, filename), color in zip(MESH_UNIFORM.items(), colors):
         strain, stress = load_curve(filename)
-        results[n] = metrics(strain, stress)
         ax1.plot(strain * 100, stress, color=color, lw=1.6, label=f"n = {n}")
 
-    print("\nMesh convergence (uniform lattice, B21 elements per strut):")
-    print_table({f"n = {n}": m for n, m in results.items()})
-
-    ns = np.array(list(results))
-    ref = results[ns.max()]
-    print("\nChange relative to n = 16:")
-    for n, m in results.items():
-        diffs = "  ".join(f"{name} {100 * (v / r - 1):+6.2f} %"
-                          for name, v, r in zip(METRIC_NAMES, m, ref))
-        print(f"  n = {n:<3d} {diffs}")
-
+    ns = np.array(list(uniform))
     for idx, label, marker in [(0, "$E_{eff}$", "o"),
-                               (2, "$\\sigma_{10\\%}$", "s"),
-                               (3, "$W_v$ (0-15%)", "^")]:
-        ax2.plot(ns, [results[n][idx] / ref[idx] for n in ns],
+                               (1, "$\\sigma_{10\\%}$", "s"),
+                               (4, "$W_v$ (0-15%)", "^")]:
+        ax2.plot(ns, [uniform[n][idx] / uniform[16][idx] for n in ns],
                  marker=marker, lw=1.5, label=label)
 
     ax1.set_xlabel("Effective strain, $\\varepsilon_{eff}$ (%)")
@@ -162,7 +163,7 @@ def mesh_convergence():
     ax2.set_ylabel("Value / value at n = 16")
     ax2.grid(alpha=0.3)
     ax2.legend(frameon=False)
-    ax2.set_title("Normalised metrics", fontsize=10)
+    ax2.set_title("Uniform lattice: metrics relative to n = 16", fontsize=10)
 
     fig.tight_layout()
     fig.savefig(FIGS / "mesh_convergence.png")

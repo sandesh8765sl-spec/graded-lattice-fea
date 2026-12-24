@@ -291,7 +291,7 @@
    1,  140,    1
 ** Section: Sec_Uniform  Profile: Rect_1p0
 *Beam Section, elset=Set-1, material=ToughPolymer, temperature=GRADIENTS, section=RECT
-1., 5.
+5., 1.
 0.,0.,-1.
 *End Part
 **  
