@@ -124,4 +124,4 @@ pip install "numpy>=2.0" matplotlib
 python postprocess.py
 ```
 
-The models can be rerun with, for example, `abaqus job=Job_Mesh_n16` and `abaqus job=Job_Graded_n16` (Abaqus/Standard 2026 Learning Edition was used).
+The models can be rerun from the `models/` folder with, for example, `abaqus job=Job_Mesh_n16` and `abaqus job=Job_Graded_n16` (Abaqus/Standard 2026 Learning Edition was used).
